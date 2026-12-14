@@ -19,7 +19,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install jcs jsonschema
+      - run: pip install jcs jsonschema cryptography
       - name: action_ref v1/v2 vectors (incl. v2 domain bounds)
         run: python3 tools/action_ref_v2.py
       - name: composed v1
