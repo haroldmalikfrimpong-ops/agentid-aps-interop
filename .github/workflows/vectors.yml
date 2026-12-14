@@ -1,0 +1,61 @@
+name: vectors
+
+# Every suite in this repository must recompute from the committed files alone,
+# plus the independent Probity reader for action_ref v2, pinned by commit.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  recompute:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install jcs jsonschema
+      - name: action_ref v1/v2 vectors (incl. v2 domain bounds)
+        run: python3 tools/action_ref_v2.py
+      - name: composed v1
+        run: python3 composed/v1/verify.py
+      - name: composed v2 (signed AgentID slot)
+        run: |
+          python3 composed/v2/verify.py
+          python3 composed/v2/generate.py --check
+      - name: composed adversarial v1 (receipt-graph policy), if present
+        run: |
+          if [ -f composed/adversarial/v1/verify.py ]; then
+            python3 composed/adversarial/v1/verify.py
+            python3 -m unittest discover -s composed/adversarial/v1 -p 'test_*.py'
+            python3 composed/adversarial/v1/generate.py --check
+          else
+            echo "no adversarial suite in this tree"
+          fi
+
+  probity-reader:
+    # Independent recompute of the v2 vectors by a reader we do not maintain
+    # (probityai/agent-evidence-vectors, pinned). Exit 0 = upstream checks 30/30
+    # and domain cases 15/15 against the vectors in THIS checkout.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: agentid-aps-interop
+      - uses: actions/checkout@v4
+        with:
+          repository: probityai/agent-evidence-vectors
+          ref: 7f8ffa3a0c700137a90c8f67bbc4545d4391eb43
+          path: probity
+      - uses: astral-sh/setup-uv@v3
+      - name: run the pinned reader
+        working-directory: probity
+        run: |
+          uv sync --locked --extra dev
+          uv run python -m pytest interop/agentid-action-ref-v2/test_reader.py -q
+          uv run python interop/agentid-action-ref-v2/reader.py --output-dir "$RUNNER_TEMP/action-ref-v2-attempt"

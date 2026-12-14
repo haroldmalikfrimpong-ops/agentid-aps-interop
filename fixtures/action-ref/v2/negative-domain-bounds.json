@@ -1,0 +1,100 @@
+{
+  "vector": "negative-domain-bounds",
+  "description": "Inputs outside the v2 domain. A v2 verifier MUST refuse these before hashing: `timestamp_ms` must be a JSON integer token in [0, 2^53-1], the object must have exactly the four members, and no field is normalised. Each case states why it is refused. The in-range control at the top recomputes normally. Cases D02-D08 follow the domain cases in probityai/agent-evidence-vectors@7f8ffa3a (interop/agentid-action-ref-v2/DOMAIN-CASES.json).",
+  "action_ref_version": 2,
+  "control": {
+    "agent_id": "agent_d1b7ef01f9af191f",
+    "action_type": "read",
+    "scope": "conformance-fixture",
+    "timestamp_ms": 9007199254740991,
+    "action_ref_v2": "f5f897feacb47f2047ab4358dbe211bb0265985bf60412c49e6b4fea123a5d39",
+    "note": "2^53-1 is the largest permitted timestamp_ms; this value is asserted on every run of tools/action_ref_v2.py"
+  },
+  "rejected": [
+    {
+      "case": "D02-above-2^53-1",
+      "agent_id": "agent_d1b7ef01f9af191f",
+      "action_type": "read",
+      "scope": "conformance-fixture",
+      "timestamp_ms": 9007199254740992,
+      "reason": "timestamp_ms_out_of_range"
+    },
+    {
+      "case": "D03-double-ambiguous",
+      "agent_id": "agent_d1b7ef01f9af191f",
+      "action_type": "read",
+      "scope": "conformance-fixture",
+      "timestamp_ms": 9007199254740993,
+      "reason": "timestamp_ms_out_of_range"
+    },
+    {
+      "case": "D04-int64-max",
+      "agent_id": "agent_d1b7ef01f9af191f",
+      "action_type": "read",
+      "scope": "conformance-fixture",
+      "timestamp_ms": 9223372036854775807,
+      "reason": "timestamp_ms_out_of_range"
+    },
+    {
+      "case": "D05-negative",
+      "agent_id": "agent_d1b7ef01f9af191f",
+      "action_type": "read",
+      "scope": "conformance-fixture",
+      "timestamp_ms": -1,
+      "reason": "timestamp_ms_out_of_range"
+    },
+    {
+      "case": "D06-float-token",
+      "agent_id": "agent_d1b7ef01f9af191f",
+      "action_type": "read",
+      "scope": "conformance-fixture",
+      "timestamp_ms": 1790882271509.0,
+      "reason": "timestamp_ms_not_integer_token"
+    },
+    {
+      "case": "D07-string-token",
+      "agent_id": "agent_d1b7ef01f9af191f",
+      "action_type": "read",
+      "scope": "conformance-fixture",
+      "timestamp_ms": "1790882271509",
+      "reason": "timestamp_ms_not_integer_token"
+    },
+    {
+      "case": "D08-boolean-token",
+      "agent_id": "agent_d1b7ef01f9af191f",
+      "action_type": "read",
+      "scope": "conformance-fixture",
+      "timestamp_ms": true,
+      "reason": "timestamp_ms_not_integer_token"
+    },
+    {
+      "case": "extra-member",
+      "agent_id": "agent_d1b7ef01f9af191f",
+      "action_type": "read",
+      "scope": "conformance-fixture",
+      "timestamp_ms": 1790882271509,
+      "action_ref_version": 2,
+      "reason": "not_exactly_four_members"
+    },
+    {
+      "case": "missing-member",
+      "agent_id": "agent_d1b7ef01f9af191f",
+      "action_type": "read",
+      "timestamp_ms": 1790882271509,
+      "reason": "not_exactly_four_members"
+    },
+    {
+      "case": "non-string-scope",
+      "agent_id": "agent_d1b7ef01f9af191f",
+      "action_type": "read",
+      "scope": 7,
+      "timestamp_ms": 1790882271509,
+      "reason": "field_not_string"
+    }
+  ],
+  "expected": {
+    "control_recomputes": true,
+    "all_rejected": true,
+    "rejected_count": 10
+  }
+}

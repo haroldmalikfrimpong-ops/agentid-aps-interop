@@ -57,8 +57,37 @@ def action_ref_v1(agent_id: str, action_type: str, scope: str, timestamp_ms: int
     return hashlib.sha256(pre).hexdigest()
 
 
+# ── v2 domain (normative; see fixtures/action-ref/v2/README.md "v2 domain") ──
+V2_FIELDS = ("agent_id", "action_type", "scope", "timestamp_ms")
+TS_MAX = 2**53 - 1  # 9007199254740991 — largest integer with one RFC 8785 (IEEE-754 double) form
+
+
+class V2DomainError(ValueError):
+    """Raised when an input is outside the v2 domain; the value is refused, never coerced."""
+
+    def __init__(self, reason: str, detail: str = ""):
+        super().__init__(reason + (": " + detail if detail else ""))
+        self.reason = reason
+
+
+def check_v2_domain(obj: dict) -> None:
+    """Refuse anything a v2 verifier must not hash. Order: shape, strings, timestamp token, range."""
+    if not isinstance(obj, dict) or tuple(sorted(obj)) != tuple(sorted(V2_FIELDS)):
+        raise V2DomainError("not_exactly_four_members", str(sorted(obj) if isinstance(obj, dict) else type(obj).__name__))
+    for f in ("agent_id", "action_type", "scope"):
+        if not isinstance(obj[f], str):
+            raise V2DomainError("field_not_string", f)
+    ts = obj["timestamp_ms"]
+    # bool is a subclass of int in Python: refuse it explicitly, and refuse floats even when integral.
+    if isinstance(ts, bool) or not isinstance(ts, int):
+        raise V2DomainError("timestamp_ms_not_integer_token", repr(ts))
+    if ts < 0 or ts > TS_MAX:
+        raise V2DomainError("timestamp_ms_out_of_range", str(ts))
+
+
 def action_ref_v2(agent_id: str, action_type: str, scope: str, timestamp_ms: int) -> str:
     obj = {"agent_id": agent_id, "action_type": action_type, "scope": scope, "timestamp_ms": timestamp_ms}
+    check_v2_domain(obj)
     return hashlib.sha256(canonical_json(obj)).hexdigest()
 
 
@@ -67,8 +96,37 @@ def _refs(t: dict) -> tuple[str, str]:
     return action_ref_v1(*args), action_ref_v2(*args)
 
 
+def check_domain_vector(v: dict, emit: bool) -> list[tuple[str, bool]]:
+    """negative-domain-bounds.json: one in-range control recomputes; every `rejected` case is refused
+    with the stated reason, BEFORE hashing (no v2 value is ever produced for it)."""
+    rows: list[tuple[str, bool]] = []
+    c = v["control"]
+    try:
+        got = action_ref_v2(c["agent_id"], c["action_type"], c["scope"], c["timestamp_ms"])
+        rows.append(("control (timestamp_ms = 2^53-1) recomputes", got == c["action_ref_v2"]))
+        rows.append(("control timestamp_ms == 2^53-1", c["timestamp_ms"] == TS_MAX))
+        if emit:
+            print(f"  control: v2={got}")
+    except V2DomainError as e:  # the control must be inside the domain
+        rows.append((f"control inside domain ({e})", False))
+    rejected = v["rejected"]
+    for case in rejected:
+        obj = {k: val for k, val in case.items() if k not in ("case", "reason")}
+        want = case["reason"]
+        try:
+            check_v2_domain(obj)
+            rows.append((f"{case['case']}: refused ({want})", False))
+        except V2DomainError as e:
+            rows.append((f"{case['case']}: refused ({want})", e.reason == want))
+    exp = v.get("expected", {})
+    rows.append((f"expected.rejected_count == {exp.get('rejected_count')}", len(rejected) == exp.get("rejected_count")))
+    return rows
+
+
 def check_vector(path: Path, emit: bool) -> list[tuple[str, bool]]:
     v = json.loads(path.read_text(encoding="utf-8"))
+    if "rejected" in v:
+        return check_domain_vector(v, emit)
     rows: list[tuple[str, bool]] = []
     tuples = v["tuples"]
     computed = {}
